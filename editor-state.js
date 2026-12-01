@@ -246,6 +246,8 @@
                    (this.images || []).map(photo => photo.id))
         : []));
       if (this.projectSnapshotExtras) result.project = this.projectSnapshotExtras();
+      if (this.cloudProjectId && this.canEditVideo?.()) result.acceptanceVideoId = this.acceptanceVideoId || '';
+      else if (this.cloudProjectId && this.acceptanceVideoId) result.acceptanceVideoId = this.acceptanceVideoId;
       if (this.fieldSnapshot) result.field = this.fieldSnapshot();
       if(this.legacyOrigin)result.origin={legacy:this.legacyOrigin};
       return result;
@@ -268,6 +270,7 @@
         }
         this.syncToReport();
         if (this.restoreProjectExtras) this.restoreProjectExtras(snapshot.project);
+        this.acceptanceVideoId = this.cloudProjectId && /^[a-f0-9]{64}$/.test(snapshot.acceptanceVideoId) ? snapshot.acceptanceVideoId : '';
         if (this.restoreField) this.restoreField(snapshot.field);
         if (this.syncFieldReport) this.syncFieldReport();
         await this.$nextTick();this.draftDirty = false;
@@ -316,10 +319,11 @@
     },
     async exportProjectPackage() {
       const snapshot = this.snapshot();
+      delete snapshot.acceptanceVideoId; // 视频归属于原云工程，便携工程包只携带照片与正文。
       const blob = new Blob([JSON.stringify(snapshot)], { type: 'application/json' });
       const anchor = document.createElement('a');anchor.href = URL.createObjectURL(blob);
       anchor.download = (this.projectName || '未命名工程').replace(/[\\/:*?"<>|]/g,'_') + '.sitelog.json';anchor.click();
-      setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);this.showToast('工程包已导出，可在其他设备导入继续整理');
+      setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);this.showToast(this.acceptanceVideoId ? '工程包已导出；验收视频请从原云端工程查看' : '工程包已导出，可在其他设备导入继续整理');
     },
     async importProjectPackage(event) {
       const file = event.target.files[0];event.target.value = '';if (!file) return;

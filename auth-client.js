@@ -26,7 +26,7 @@ window.accountFeatures = {
   async sessionRequest(path, options = {}) {
     const headers = { ...(options.headers || {}) };
     if (options.method && options.method !== 'GET') {
-      headers['Content-Type'] = 'application/json';
+      headers['Content-Type'] = headers['Content-Type'] || 'application/json';
       headers['X-CSRF-Token'] = this.csrf;
     }
     const response = await fetch('/api/share' + path, { ...options, credentials: 'same-origin', cache: 'no-store', headers });

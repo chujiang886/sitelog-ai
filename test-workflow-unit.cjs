@@ -62,3 +62,23 @@ test('老工程没有 frames 键时不产生冲突行（「键不存在」等同
  const withFrames=copy(local);withFrames.frames=[{id:'f1',label:'主卧窗',arrivalIds:[],nodeIds:[]}];
  assert.equal(differences(withFrames,remote).filter(r=>r.path[0]==='frames').length,1);
 });
+
+test('两台设备分别移除和替换验收视频时必须明确取舍', () => {
+  const local = {meta:{}, images:[], arrivalImages:[], finishImages:[], sopImages:[], report:'阶段正文'};
+  const remote = {...copy(local), acceptanceVideoId:'b'.repeat(64)};
+  const rows = differences(local, remote);
+  assert.deepEqual(copy(rows.map(row => row.path)), [['acceptanceVideoId']]);
+  assert.throws(() => merge(local,remote,rows), /请逐项选择/);
+  rows[0].choice = 'local';
+  assert.equal('acceptanceVideoId' in merge(local,remote,rows), false);
+  rows[0].choice = 'remote';
+  assert.equal(merge(local,remote,rows).acceptanceVideoId, remote.acceptanceVideoId);
+});
+
+test('视频入口需要当前登录账号和所选工程均与服务端返回的授权匹配',()=>{
+ const app={...context.window.workflowFeatures,accountUser:{id:3,video_upload_projects:['alpha']},draftOwner:3,cloudProjectId:'alpha'};
+ assert.equal(app.canEditVideo(),true);
+ app.cloudProjectId='beta';assert.equal(app.canEditVideo(),false);
+ app.cloudProjectId='alpha';app.draftOwner=2;assert.equal(app.canEditVideo(),false);
+ app.accountUser=null;assert.equal(app.canEditVideo(),false);
+});
