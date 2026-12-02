@@ -1,54 +1,68 @@
-// 已预置的回环测试工程；验证真正的员工界面与全新浏览器会话。
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+// 仅对同一共享工程下的两户模拟地址运行。已预置地址与二维码，使用独立的员工业主会话。
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
-const { TEST_BASE: base, TEST_PROJECT: title, TEST_VIDEO: video, TEST_USER: user, TEST_PASSWORD: password } = process.env;
-if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !title || !video || !user || !password) {
-  throw Error('请设置回环 TEST_BASE、模拟 TEST_PROJECT、TEST_VIDEO 与该实例的 TEST_USER、TEST_PASSWORD');
+const {TEST_BASE:base, TEST_VIDEO:file, TEST_USER:user, TEST_PASSWORD:password,
+  TEST_ADDRESS_ID:first, TEST_OTHER_ADDRESS_ID:second, TEST_ADDRESS_LABEL:firstLabel,
+  TEST_OTHER_ADDRESS_LABEL:secondLabel} = process.env;
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || ![first,second].every(id=>/^[a-f0-9]{32}$/.test(id)) ||
+    first===second || !file || !user || !password || !firstLabel || !secondLabel) {
+  throw Error('需指定隔离回环实例、员工身份、合成视频及同工程两个不同模拟地址（ID 和标签）');
 }
 
-async function openWorkspace(browser) {
-  const context = await browser.newContext({ viewport:{width:1280,height:900} });
-  const page = await context.newPage();
-  page.on('dialog', dialog => dialog.accept());
-  await page.goto(base + '/sitelog/');
-  await page.locator('#login-user').fill(user);
-  await page.locator('#login-pass').fill(password);
-  await page.getByRole('button',{name:'登录', exact:true}).click();
-  await page.waitForFunction(() => Boolean(Alpine.$data(document.body).draftOwner));
-  const workspace = page.getByRole('button',{name:'项目工作区', exact:true});
-  await workspace.click();
-  await page.getByRole('button').filter({has:page.getByText(title,{exact:true})}).click();
-  await page.waitForFunction(name => !Alpine.$data(document.body).projectPanel &&
-    Alpine.$data(document.body).projectName === name, title);
-  await workspace.click();
-  return {context,page};
+async function openAddress(page, label) {
+  const back=page.getByRole('button',{name:'← 返回地址列表'});
+  if (await back.isVisible()) await back.click();
+  await page.locator('.addr-item',{hasText:label}).getByRole('button',{name:'管理',exact:true}).click();
+  await page.getByText(label,{exact:true}).waitFor();
 }
 
-async function main() {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.TEST_CHROME});
+async function getOwnerState(context, id) {
+  const root=base+'/api/share/address/'+id;
+  const meta=await context.request.get(root);
+  assert.equal(meta.status(),200);
+  const media=await context.request.get(root+'/video',{headers:{Range:'bytes=0-31'}});
+  const cover=await context.request.get(root+'/video-cover');
+  return {visible:(await meta.json()).has_acceptance_video===true,media:media.status(),cover:cover.status()};
+}
+
+(async()=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.TEST_CHROME});
   try {
-    const first = await openWorkspace(browser);
-    const uploaded = first.page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/video'));
-    await first.page.locator('#acceptance-video-file').setInputFiles(video);
-    const response = await uploaded;
-    assert.ok(response.ok(), '视频上传应返回成功状态');
-    await first.page.getByRole('dialog',{name:'项目工作区'}).getByText('验收视频已保存至云端草稿',{exact:true}).waitFor();
-    const id = await first.page.evaluate(() => Alpine.$data(document.body).acceptanceVideoId);
-    assert.match(id, /^[a-f0-9]{64}$/);
-    const revision = await first.page.evaluate(() => Alpine.$data(document.body).cloudRevision);
-    await first.context.close();
-
-    const second = await openWorkspace(browser);
-    const preview = second.page.locator('#acceptance-video-preview');
-    assert.ok((await preview.getAttribute('src')).endsWith('/video/' + id));
-    assert.equal(await second.page.evaluate(() => Alpine.$data(document.body).cloudRevision), revision);
-    const range = await second.context.request.get(base + await preview.getAttribute('src'),
-      {headers:{Range:'bytes=0-31'}});
-    assert.equal(range.status(), 206);
-    assert.equal((await range.body()).length, 32);
-    await preview.evaluate(v => {v.muted=true; return v.play()});
-    await second.page.waitForFunction(() => document.querySelector('#acceptance-video-preview').currentTime > 0);
-    console.log(JSON.stringify({savedRevision:revision, reopenedInNewSession:true, rangeStatus:range.status(), playing:true}));
-  } finally { await browser.close(); }
-}
-main().catch(e => {console.error(e.message); process.exitCode=1;});
+    const staff=await browser.newContext(),owners=await browser.newContext(),page=await staff.newPage();
+    await page.goto(base+'/sitelog/');
+    await page.locator('#login-user').fill(user);
+    await page.locator('#login-pass').fill(password);
+    await page.getByRole('button',{name:'登录',exact:true}).click();
+    await page.waitForFunction(()=>Boolean(Alpine.$data(document.body).draftOwner));
+    assert.equal(await page.locator('#main-video-picker,#acceptance-video-file').count(),0);
+    const qr=await owners.newPage();
+    await qr.goto(base+'/a/'+first);
+    assert.deepEqual(await getOwnerState(owners,first),{visible:false,media:404,cover:404});
+    assert.deepEqual(await getOwnerState(owners,second),{visible:false,media:404,cover:404});
+    await page.locator('button[title*="一址一码"]').click();
+    await openAddress(page,secondLabel);
+    assert.equal(await page.locator('#address-video-file').count(),0);
+    await openAddress(page,firstLabel);
+    await page.locator('#address-video-file').setInputFiles(file);
+    await page.getByText('视频草稿已保存，可以预览。',{exact:true}).waitFor();
+    const preview=page.locator('#address-video-preview');
+    const src=await preview.getAttribute('src');
+    assert.ok(src.startsWith('/api/share/addresses/'+first+'/video/'));
+    assert.equal((await staff.request.get(base+src,{headers:{Range:'bytes=0-15'}})).status(),206);
+    assert.deepEqual(await getOwnerState(owners,first),{visible:false,media:404,cover:404});
+    await page.getByRole('button',{name:'发布到本户二维码'}).click();
+    await page.getByText('已发布，业主可扫本户原二维码观看。',{exact:true}).waitFor();
+    assert.deepEqual(await getOwnerState(owners,first),{visible:true,media:206,cover:200});
+    assert.deepEqual(await getOwnerState(owners,second),{visible:false,media:404,cover:404});
+    await openAddress(page,secondLabel);
+    assert.equal(await page.locator('#address-video-preview').count(),0);
+    await openAddress(page,firstLabel);
+    assert.equal(await preview.getAttribute('src'),src);
+    await page.getByRole('button',{name:'从本户二维码撤下'}).click();
+    await page.getByText('已从本户二维码撤下。',{exact:true}).waitFor();
+    assert.deepEqual(await getOwnerState(owners,first),{visible:false,media:404,cover:404});
+    await page.getByRole('button',{name:'发布到本户二维码'}).click();
+    await page.getByText('已发布，业主可扫本户原二维码观看。',{exact:true}).waitFor();
+    console.log(JSON.stringify({draftPrivate:true,publishedOnlyAt:first,otherAddressBlocked:true,revoked:true,republished:true}));
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error.message);process.exitCode=1;});

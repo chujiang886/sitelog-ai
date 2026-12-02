@@ -401,9 +401,14 @@ test('覆盖关系必须真的生效：workflow 要排在 project 之后展开',
 // { sha, v } 更新成当次的实际值。sha 取「块文本」摘要，与本文件 blockOf() 同口径。
 // ────────────────────────────────────────────────────────────────────
 const CACHE_BASELINE = {
+  'address-client.js': {
+    sha: '784d44c9b0085ff5d4db311ab9b5d130b8b544c1813cf529dc2330c950300695',
+    v: '20261202a',
+    start: 'window.addressFeatures = {',
+  },
   'workflow-client.js': {
-    sha: 'a1d9d37337f471098eb1995987aa7d30e06523f087a8985f67aded8093d33d47',
-    v: '20261201c',
+    sha: 'd3cf5ec242edd3a3b201d4344f37c235bedc36e72f95ada4ccacc0973cbb805c',
+    v: '20261202a',
     start: '(() => {',
   },
   // 2026-11-08：AI 识别双服务商容灾（契约 v2）+ review 修复。
@@ -422,8 +427,8 @@ const CACHE_BASELINE = {
   // 2026-11-10：sanitizeReport 增加「剥掉旧归档合规说明卡片」，
   // 覆盖从旧草稿 / 云端工程 / 工程包恢复后继续导出的场景。
   'editor-state.js': {
-    sha: '4777e2b7d2e43f7065c234ddd4e9d2c0d089995cb5a188f59f3662017de19818',
-    v: '20261201c',
+    sha: '34d8ec84ce98c27ed0a7312454f7642b3097062e37ebe90e4431479bf2609bc5',
+    v: '20261202a',
     start: '  function localDate() {',
   },
 };

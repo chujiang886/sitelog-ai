@@ -43,6 +43,8 @@ window.addressFeatures = {
   addressItems: [], addressQuery: '', addressPage: 1, addressTotal: 0,
   addressLoading: false,
   addressDetail: null,          // 打开某个地址后的详情（含 stages）
+  addressRequest: 0,
+  addressVideo: null,
   addressStageGroups: [],       // 详情按施工阶段分组（同阶段的多次留档归到一组，只含已有留档的阶段）
   addressPendingStages: [],     // 还没留档的阶段名，列表下方做一行提示
   addressDoneStages: 0,         // 已留档的**阶段数**（去重；售后来过两次仍算一个阶段）
@@ -290,6 +292,8 @@ window.addressFeatures = {
   // ===== 列表 =====
   async openAddressPanel() {
     this.addressPanel = true;
+    this.addressRequest++;
+    this.addressVideo = null;
     this.addressDetail = null;
     this.addressFormOpen = false;
     this.addressBulkOpen = false;
@@ -525,13 +529,86 @@ window.addressFeatures = {
     finally { this.addressBusy = false; }
   },
 
+  canEditAddressVideo() {
+    const id = this.addressDetail?.id;
+    return Boolean(id && this.accountUser?.video_upload_addresses?.includes(id));
+  },
+  async loadAddressVideo() {
+    if (!this.canEditAddressVideo()) return;
+    const id = this.addressDetail.id, owner = this.accountUser.id;
+    this.addressVideo = { addressId:id, owner, draft:null, published:null, busy:true, notice:'正在读取验收视频…' };
+    const state = this.addressVideo;
+    try {
+      const data = await this.accountJSON('/addresses/' + id + '/video-status');
+      if (!this.isCurrentAddressVideo(state)) return;
+      state.draft = data.videoId || null;
+      state.published = data.publishedVideoId || null;
+      state.notice = '';
+    } catch (error) {
+      if (this.isCurrentAddressVideo(state)) state.notice = error.message;
+    } finally {
+      if (this.isCurrentAddressVideo(state)) state.busy = false;
+    }
+  },
+  isCurrentAddressVideo(state) {
+    return Boolean(state && this.addressVideo === state && this.addressDetail?.id === state.addressId &&
+      this.accountUser?.id === state.owner && this.canEditAddressVideo());
+  },
+  async uploadAddressVideo(file) {
+    const state = this.addressVideo;
+    if (!this.isCurrentAddressVideo(state) || state.busy || !file) return;
+    if (!file.size || file.size > 128 * 1024 * 1024) {
+      state.notice = file.size ? '该视频超过 128 MiB，请选择较小的视频' : '未读到视频，请先将文件下载到本机';
+      return;
+    }
+    state.busy = true;
+    state.notice = '正在上传并处理本户验收视频…';
+    try {
+      const response = await this.sessionRequest('/addresses/' + state.addressId + '/video', {
+        method:'POST', headers:{'Content-Type':file.type || 'application/octet-stream'}, body:file
+      });
+      const data = await response.json();
+      if (!this.isCurrentAddressVideo(state)) return;
+      if (!response.ok || !/^[a-f0-9]{64}$/.test(data.videoId)) throw Error(data.error || '视频上传失败');
+      state.draft = data.videoId;
+      state.notice = '视频草稿已保存，可以预览。';
+    } catch (error) {
+      if (this.isCurrentAddressVideo(state)) state.notice = error.message;
+    } finally {
+      if (this.isCurrentAddressVideo(state)) state.busy = false;
+    }
+  },
+  async changeAddressVideoPublication(action) {
+    const state = this.addressVideo;
+    if (!this.isCurrentAddressVideo(state) || state.busy || !['publish','revoke'].includes(action)) return;
+    const publishing = action === 'publish';
+    const videoId = publishing ? state.draft : state.published;
+    if (!videoId) return;
+    state.busy = true;
+    try {
+      const data = await this.accountJSON('/addresses/' + state.addressId + '/video/' + action, {videoId});
+      if (!this.isCurrentAddressVideo(state)) return;
+      state.draft = data.videoId || null;
+      state.published = data.publishedVideoId || null;
+      state.notice = publishing ? '已发布，业主可扫本户原二维码观看。' : '已从本户二维码撤下。';
+    } catch (error) {
+      if (this.isCurrentAddressVideo(state) && error.status === 409) await this.loadAddressVideo();
+      if (this.isCurrentAddressVideo(state)) state.notice = error.message;
+    } finally {
+      if (this.isCurrentAddressVideo(state)) state.busy = false;
+    }
+  },
+
   // ===== 详情 =====
   async openAddress(addressId) {
+    const request = ++this.addressRequest, owner = this.accountUser?.id;
+    this.addressVideo = null;
     // 切户时隐蔽工程照片态必须在新 detail 落地前清空。若等到 detail 落地后才清，
     // Alpine 会在这一轮用「新 aid + 旧照片 mid」拼出错误的 H5 图片地址，
     // 造成串户式 404 / 泄漏帧（尤其隐蔽工程照片最容易看不出来）。
     try {
       const detail = await this.accountJSON('/addresses/' + addressId);
+      if (request !== this.addressRequest || owner !== this.accountUser?.id) return;
       detail.stages = (detail.stages || []).slice().sort((a, b) =>
         this.addressStageOrder(a.stage_key) - this.addressStageOrder(b.stage_key) || (a.slot - b.slot));
       // 先卸载旧详情，再一次性清空所有 per-publication / 地址级状态。
@@ -556,10 +633,12 @@ window.addressFeatures = {
       this.addressPendingStages = this.buildAddressPendingStages(detail.stages, detail.enabled_stages);
       this.addressDoneStages = this.addressDoneStageCount(detail.stages);
       this.addressAttachOpen = false;
-      await Promise.all([this.loadSignoffs(addressId), this.loadHiddenAcceptance(addressId), this.loadRemediationDue()]);
+      await Promise.all([this.loadSignoffs(addressId), this.loadHiddenAcceptance(addressId), this.loadRemediationDue(), this.loadAddressVideo()]);
     } catch (e) { this.showToast(e.message || '地址读取失败', 'error', 8000); }
   },
   closeAddressDetail() {
+    this.addressRequest++;
+    this.addressVideo = null;
     this.addressDetail = null;
     this.addressStageGroups = [];
     this.addressPendingStages = [];
@@ -575,6 +654,8 @@ window.addressFeatures = {
   // 关闭整个地址面板。签认面板与批量归类弹窗是地址面板之上的一层，
   // 关掉下层却留着上层，会在下次打开地址面板时凭空冒出来。
   closeAddressPanel() {
+    this.addressRequest++;
+    this.addressVideo = null;
     this.closeSignoffPanel();
     this.cancelSignoffRevoke();
     this.closeAddressBulk();

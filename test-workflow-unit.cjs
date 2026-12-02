@@ -75,10 +75,34 @@ test('两台设备分别移除和替换验收视频时必须明确取舍', () =>
   assert.equal(merge(local,remote,rows).acceptanceVideoId, remote.acceptanceVideoId);
 });
 
-test('视频入口需要当前登录账号和所选工程均与服务端返回的授权匹配',()=>{
- const app={...context.window.workflowFeatures,accountUser:{id:3,video_upload_projects:['alpha']},draftOwner:3,cloudProjectId:'alpha'};
- assert.equal(app.canEditVideo(),true);
- app.cloudProjectId='beta';assert.equal(app.canEditVideo(),false);
- app.cloudProjectId='alpha';app.draftOwner=2;assert.equal(app.canEditVideo(),false);
- app.accountUser=null;assert.equal(app.canEditVideo(),false);
+vm.runInContext(fs.readFileSync('address-client.js','utf8'), context);
+const address = context.window.addressFeatures;
+test('共享工程权限不授予任一业主地址的视频入口', async () => {
+  const app = {...address, addressDetail:{id:'other'}, cloudProjectId:'shared',
+    accountUser:{id:3, video_upload_projects:['shared'], video_upload_addresses:['permitted']}};
+  assert.equal(app.canEditAddressVideo(), false);
+  app.addressDetail = {id:'permitted'};
+  assert.equal(app.canEditAddressVideo(), true);
+  app.accountUser = null;
+  assert.equal(app.canEditAddressVideo(), false);
+});
+
+test('员工切换地址后，迟到的上传结果不会改写当前户的视频草稿', async () => {
+  let finish;
+  const app = {...address, addressDetail:{id:'first'}, accountUser:{id:3,video_upload_addresses:['first','second']},
+    accountJSON:async()=>({videoId:null,publishedVideoId:null}),
+    sessionRequest:async(path, options)=>{
+      assert.equal(path,'/addresses/first/video');
+      assert.equal(options.method,'POST');
+      return new Promise(resolve=>{finish=resolve});
+    }};
+  await app.loadAddressVideo();
+  const sent = app.uploadAddressVideo({size:8,type:'video/mp4'});
+  app.addressDetail = {id:'second'};
+  await app.loadAddressVideo();
+  finish({ok:true,json:async()=>({ok:true,videoId:'e'.repeat(64)})});
+  await sent;
+  assert.equal(app.addressVideo.addressId,'second');
+  assert.equal(app.addressVideo.draft,null);
+  assert.equal(app.addressVideo.busy,false);
 });
