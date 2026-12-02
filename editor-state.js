@@ -246,8 +246,7 @@
                    (this.images || []).map(photo => photo.id))
         : []));
       if (this.projectSnapshotExtras) result.project = this.projectSnapshotExtras();
-      if (this.cloudProjectId && this.canEditVideo?.()) result.acceptanceVideoId = this.acceptanceVideoId || '';
-      else if (this.cloudProjectId && this.acceptanceVideoId) result.acceptanceVideoId = this.acceptanceVideoId;
+      if (this.cloudProjectId && this.acceptanceVideoId) result.acceptanceVideoId = this.acceptanceVideoId;
       if (this.fieldSnapshot) result.field = this.fieldSnapshot();
       if(this.legacyOrigin)result.origin={legacy:this.legacyOrigin};
       return result;

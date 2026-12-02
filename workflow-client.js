@@ -47,48 +47,8 @@
   archiveStage:'',archivePersonFilter:'',archiveAfter:'',archiveBefore:'',archiveKind:'',archiveGallery:[],archiveGalleryOpen:false,
   cloudConflict:null,changeItems:[],feedbackPanel:false,feedbackItems:[],feedbackPhoto:'',feedbackReason:'',feedbackEvidence:'',feedbackNotes:{},feedbackBusy:false,
   projectSnapshotExtras(){return {id:this.cloudProjectId,revision:this.cloudRevision,status:this.cloudStatus,uploadKey:this.uploadKey,uploadPending:this.uploadPending}},
-  restoreProjectExtras(value){this.videoNotice='';this.acceptanceVideoId='';this.cloudProjectId=value?.id||'';this.cloudRevision=value?.revision||0;this.cloudStatus=value?.status||'draft';this.uploadKey=value?.uploadKey||'';this.uploadPending=value?.uploadPending===true;this.cloudConflict=null;this.feedbackPanel=false;this.feedbackItems=[];this.feedbackPhoto='';this.feedbackReason='';this.feedbackEvidence='';this.feedbackNotes={};this.archiveGallery=[];this.archiveGalleryOpen=false;this.changeItems=[];this.projectItems=[];this.projectPanel=false;this.cloudMessage=this.cloudProjectId?'云端修订 '+this.cloudRevision+' · 本机恢复，可继续同步':'尚未保存云端';this.projectDetail=null;this.publicationAttempt=null;this.reviewMessage='';this.shareStep=''},
-  acceptanceVideoId:'', videoNotice:'',
-  canEditVideo() {
-    return Boolean(this.accountUser && this.cloudProjectId &&
-      this.draftOwner === this.accountUser.id &&
-      this.accountUser.video_upload_projects?.includes(this.cloudProjectId));
-  },
-  async updateAcceptanceVideo(file) {
-    if (this.cloudBusy || this.reviewBusy || this.shareBusy) return;
-    if (!this.canEditVideo()) throw Error('此账号或工程尚未开放视频试用');
-    if (file && !file.size) throw Error('未读到视频内容，请先将视频下载到相册再选择');
-    if (file && file.size > 128 * 1024 * 1024) throw Error('所选视频为 '+(file.size/1024/1024).toFixed(1)+' MiB，超过单段 128 MiB 上限');
-    const pid = this.cloudProjectId, owner = this.accountUser?.id;
-    const active = () => this.cloudProjectId === pid && this.accountUser?.id === owner;
-    this.cloudBusy = true;
-    this.videoNotice = file ? '正在上传并处理验收视频…' : '正在移除草稿视频…';
-    try {
-      let id = '';
-      if (file) {
-        const response = await this.sessionRequest('/projects/' + pid + '/video', {
-          method:'POST', headers:{'Content-Type':file.type || 'application/octet-stream'}, body:file
-        });
-        if (!active()) return;
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error || '视频上传失败');
-        if (!/^[a-f0-9]{64}$/.test(data.videoId)) throw Error('视频上传回执无效，请重试');
-        id = data.videoId;
-      }
-      this.acceptanceVideoId = id;
-      this.markDraftDirty();
-      this.cloudBusy = false;
-      await this.saveCloudProject();
-      if (active()) this.videoNotice = id ? '验收视频已保存至云端草稿' : '已从云端草稿移除验收视频';
-    } catch (error) {
-      if (active()) {
-        this.videoNotice = error.message;
-        this.showToast(error.message, 'error');
-      }
-    } finally {
-      if (active()) this.cloudBusy = false;
-    }
-  },
+  restoreProjectExtras(value){this.acceptanceVideoId='';this.cloudProjectId=value?.id||'';this.cloudRevision=value?.revision||0;this.cloudStatus=value?.status||'draft';this.uploadKey=value?.uploadKey||'';this.uploadPending=value?.uploadPending===true;this.cloudConflict=null;this.feedbackPanel=false;this.feedbackItems=[];this.feedbackPhoto='';this.feedbackReason='';this.feedbackEvidence='';this.feedbackNotes={};this.archiveGallery=[];this.archiveGalleryOpen=false;this.changeItems=[];this.projectItems=[];this.projectPanel=false;this.cloudMessage=this.cloudProjectId?'云端修订 '+this.cloudRevision+' · 本机恢复，可继续同步':'尚未保存云端';this.projectDetail=null;this.publicationAttempt=null;this.reviewMessage='';this.shareStep=''},
+  acceptanceVideoId:'',
   async durableDraft(){for(let n=0;this.draftWriting&&n<100;n++)await sleep(50);this.markDraftDirty();if(!await this.saveLocalDraft())throw Error('本机草稿尚未保存，请先导出工程包后重试')},
   async transferJSON(path,payload){
     for(let attempt=0;;attempt++){
