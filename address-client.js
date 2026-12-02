@@ -563,8 +563,9 @@ window.addressFeatures = {
         if (!state.busy) {
           const data = await this.accountJSON('/addresses/' + state.addressId + '/video-status');
           if (!this.isCurrentAddressVideo(state)) return;
-          if (!state.busy && data.videoId === draft && data.publishedVideoId === published &&
-              state.draft === draft && state.published === published) {
+          if (!state.busy && state.draft === draft && state.published === published) {
+            state.draft = data.videoId || null;
+            state.published = data.publishedVideoId || null;
             this.trackVideoReplica(state, data.replica);
             return;
           }
