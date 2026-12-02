@@ -9,16 +9,16 @@
   <title>施格归档 · 现场施工归档 AI 助手</title>
   <link rel="stylesheet" href="vendor/app.css?v=20261108a">
   <script>if (location.hostname === "chujiang886.github.io") location.replace("https://cj-az.cn/sitelog/");</script>
-  <script src="auth-client.js?v=20261108a"></script>
+  <script src="auth-client.js?v=20261201a"></script>
   <script src="sitelog-track.js?v=20261108a"></script>
   <script src="vendor/purify.min.js"></script>
   <script src="publication-quality.js?v=20261127a"></script>
-  <script src="editor-state.js?v=20261126a"></script>
+  <script src="editor-state.js?v=20261201c"></script>
   <script src="project-client.js?v=20261119a"></script>
   <script src="address-client.js?v=20261108a"></script>
   <script src="legacy-client.js?v=20261108a"></script>
   <script src="field-client.js?v=20261108a"></script>
-  <script src="workflow-client.js?v=20261108a"></script>
+  <script src="workflow-client.js?v=20261201c"></script>
   <script src="frame-client.js?v=20261127a"></script>
   <script src="gallery-client.js?v=20261127a"></script>
   <script src="vendor/alpine.min.js" defer></script>
@@ -130,6 +130,16 @@
           <p class="text-sm text-slate-700 font-medium">点击或拖拽上传照片</p>
           <p class="text-xs text-slate-400 mt-1">支持多张 JPG / PNG · 单张 ≤ 10MB</p>
           <input type="file" x-ref="fileInput" @change="handleFileSelect($event)" accept="image/*" multiple class="hidden">
+        </div>
+
+        <div x-show="canEditVideo()" x-cloak class="no-print mb-4 border border-slate-200 rounded-lg p-3">
+          <button type="button" class="w-full border rounded p-2 font-bold" :disabled="cloudBusy || reviewBusy || shareBusy"
+            @click="$refs.mainVideoPicker.click()" id="main-video-button">上传验收视频</button>
+          <input type="file" hidden x-ref="mainVideoPicker" id="main-video-picker" accept="video/*,.mov,.mp4"
+            @change="const file=$event.target.files[0]; $event.target.value=''; if(!file)return; await projectAction(()=>updateAcceptanceVideo(file))">
+          <p class="text-xs text-slate-500 mt-1">MP4 / MOV · 60 秒以内 · 最大 128 MiB</p>
+          <p role="status" class="text-sm" x-text="videoNotice"></p>
+          <template x-if="cloudProjectId && acceptanceVideoId"><video controls playsinline preload="none" class="w-full rounded" aria-label="已上传的验收视频" :src="'/api/share/projects/'+cloudProjectId+'/video/'+acceptanceVideoId"></video></template>
         </div>
 
         <!-- 项目信息（封面上报字段） -->
@@ -1658,6 +1668,17 @@
       <details class="my-3"><summary>本机保存的工程草稿</summary><template x-for="draft in localDraftItems" :key="draft.key"><button @click="projectAction(()=>openLocalDraft(draft.key))" class="block border rounded p-2 my-2 w-full text-left" x-text="draft.title+' · '+draft.savedAt"></button></template><p class="text-xs text-slate-500">本机草稿按账号和工程隔离，仅在此浏览器可见。其他设备请使用云端工程或工程包。</p></details>
       <section x-show="cloudProjectId" class="border-t mt-5 pt-4">
         <h3 class="font-bold" x-text="'当前工程：'+projectName+' · '+statusLabel(cloudStatus)"></h3><button @click="openFeedback()" class="border rounded p-2 my-2">AI 质量反馈</button><button @click="projectAction(async()=>{changeItems=(await accountJSON('/projects/'+cloudProjectId+'/changes')).items})" class="border rounded p-2 ml-2">查看修改记录</button><template x-for="change in changeItems" :key="change.revision"><p class="text-xs" x-text="'修订 '+change.revision+' · '+change.display_name+' · '+(change.summary||[]).join('、')+' · '+new Date(change.created*1000).toLocaleString('zh-CN')"></p></template>
+        <fieldset x-show="canEditVideo()" x-cloak class="border rounded p-3 my-3" :disabled="cloudBusy || reviewBusy || shareBusy">
+          <legend class="font-bold">阶段验收视频</legend>
+          <label for="acceptance-video-file" class="block text-sm" x-text="acceptanceVideoId ? '替换视频' : '上传视频'"></label>
+          <input id="acceptance-video-file" type="file" accept="video/*,.mov,.mp4" @change="const file=$event.target.files[0]; $event.target.value=''; if(file) projectAction(()=>updateAcceptanceVideo(file))">
+          <p class="text-xs text-slate-500">每个阶段可上传一段 MP4 或 MOV，最长 60 秒、最大 128 MiB。上传后保存当前工程草稿，发布后业主扫码可看。</p>
+          <template x-if="cloudProjectId && acceptanceVideoId">
+            <div><video id="acceptance-video-preview" aria-label="草稿验收视频" controls playsinline preload="none" class="w-full rounded" :src="'/api/share/projects/'+cloudProjectId+'/video/'+acceptanceVideoId"></video>
+              <button type="button" class="border rounded p-2" @click="projectAction(()=>updateAcceptanceVideo(null))">从草稿移除视频</button></div>
+          </template>
+          <p role="status" aria-live="polite" class="text-sm" x-text="videoNotice"></p>
+        </fieldset>
         <p class="text-sm text-slate-500 my-2">日常分享直接点击“发布分享码”即可。需要先审核再发布时，核对照片和文字后点击“审核通过”，系统自动保存并记录确认；无需去现场助手重复勾选。多人协作仍按成员权限审核。</p>
         <p role="alert" x-show="reviewMessage" x-text="reviewMessage" class="border rounded p-3 my-3 text-amber-800"></p>
         <p class="text-xs">点击审核通过表示已逐张核对原图、标题、正文与亮点；修改后须重新核对。涉及标准、交底、内部填充等结论须填写人工核实依据。归档发布不等于工程完工或款项结清。</p><label class="block my-2">审核备注<input x-model="reviewNote" placeholder="确定性结论须填写人工核实依据，至少8字；退回须说明原因" class="border rounded p-2 ml-2"></label>
