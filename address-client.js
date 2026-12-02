@@ -544,11 +544,38 @@ window.addressFeatures = {
       state.draft = data.videoId || null;
       state.published = data.publishedVideoId || null;
       state.notice = '';
+      this.trackVideoReplica(state, data.replica);
     } catch (error) {
       if (this.isCurrentAddressVideo(state)) state.notice = error.message;
     } finally {
       if (this.isCurrentAddressVideo(state)) state.busy = false;
     }
+  },
+  trackVideoReplica(state, replica) {
+    clearTimeout(state.replicaTimer);
+    state.replica = replica;
+    if (!replica || ![replica.draft, replica.published].some(item =>
+      item && ['pending', 'retrying'].includes(item.state))) return;
+    state.replicaTimer = setTimeout(async () => {
+      if (!this.isCurrentAddressVideo(state)) return;
+      const draft = state.draft, published = state.published;
+      try {
+        if (!state.busy) {
+          const data = await this.accountJSON('/addresses/' + state.addressId + '/video-status');
+          if (!this.isCurrentAddressVideo(state)) return;
+          if (!state.busy && data.videoId === draft && data.publishedVideoId === published &&
+              state.draft === draft && state.published === published) {
+            this.trackVideoReplica(state, data.replica);
+            return;
+          }
+        }
+      } catch (_) { /* 网络恢复后继续查询。 */ }
+      if (this.isCurrentAddressVideo(state)) this.trackVideoReplica(state, state.replica);
+    }, 5000);
+  },
+  videoReplicaLabel(item) {
+    return ({ pending: '云端副本等待同步', retrying: '云端同步未成功，后台将重试',
+      synced: '云端副本已同步' })[item?.state] || '';
   },
   isCurrentAddressVideo(state) {
     return Boolean(state && this.addressVideo === state && this.addressDetail?.id === state.addressId &&
@@ -571,6 +598,8 @@ window.addressFeatures = {
       if (!this.isCurrentAddressVideo(state)) return;
       if (!response.ok || !/^[a-f0-9]{64}$/.test(data.videoId)) throw Error(data.error || '视频上传失败');
       state.draft = data.videoId;
+      if (data.replica) this.trackVideoReplica(state, data.replica);
+      else if (state.replica) this.trackVideoReplica(state, { ...state.replica, draft: { state:'pending' } });
       state.notice = '视频草稿已保存，可以预览。';
     } catch (error) {
       if (this.isCurrentAddressVideo(state)) state.notice = error.message;
@@ -590,6 +619,7 @@ window.addressFeatures = {
       if (!this.isCurrentAddressVideo(state)) return;
       state.draft = data.videoId || null;
       state.published = data.publishedVideoId || null;
+      this.trackVideoReplica(state, data.replica);
       state.notice = publishing ? '已发布，业主可扫本户原二维码观看。' : '已从本户二维码撤下。';
     } catch (error) {
       if (this.isCurrentAddressVideo(state) && error.status === 409) await this.loadAddressVideo();

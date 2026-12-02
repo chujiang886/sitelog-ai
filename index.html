@@ -15,7 +15,7 @@
   <script src="publication-quality.js?v=20261127a"></script>
   <script src="editor-state.js?v=20261202a"></script>
   <script src="project-client.js?v=20261119a"></script>
-  <script src="address-client.js?v=20261202a"></script>
+  <script src="address-client.js?v=20261203a"></script>
   <script src="legacy-client.js?v=20261108a"></script>
   <script src="field-client.js?v=20261108a"></script>
   <script src="workflow-client.js?v=20261202a"></script>
@@ -686,6 +686,8 @@
                 <button type="button" x-show="addressVideo.draft && addressVideo.draft !== addressVideo.published"
                   @click="changeAddressVideoPublication('publish')" class="border rounded p-2">发布到本户二维码</button>
                 <button type="button" x-show="addressVideo.published" @click="changeAddressVideoPublication('revoke')" class="border rounded p-2">从本户二维码撤下</button>
+                <p x-show="addressVideo.replica?.draft" class="text-sm" x-text="videoReplicaLabel(addressVideo.replica?.draft)"></p>
+                <p x-show="addressVideo.published !== addressVideo.draft && addressVideo.replica?.published" class="text-sm" x-text="'已发布版本：' + videoReplicaLabel(addressVideo.replica?.published)"></p>
                 <p role="status" aria-live="polite" class="text-sm" x-text="addressVideo.notice"></p>
               </fieldset>
             </template>
