@@ -13,7 +13,8 @@ async function openAddress(page, label) {
   const back=page.getByRole('button',{name:'← 返回地址列表'});
   if (await back.isVisible()) await back.click();
   await page.locator('.addr-item',{hasText:label}).getByRole('button',{name:'管理',exact:true}).click();
-  await page.getByText(label,{exact:true}).waitFor();
+  await page.waitForFunction(value=>Alpine.$data(document.body).addressDetail?.label===value,label);
+  await back.waitFor({state:'visible'});
 }
 
 async function getOwnerState(context, id) {
@@ -43,6 +44,7 @@ async function getOwnerState(context, id) {
     await openAddress(page,secondLabel);
     assert.equal(await page.locator('#address-video-file').count(),0);
     await openAddress(page,firstLabel);
+    await page.waitForFunction(()=>document.querySelector('#address-video-file')?.matches(':enabled'));
     await page.locator('#address-video-file').setInputFiles(file);
     await page.getByText('视频草稿已保存，可以预览。',{exact:true}).waitFor();
     const preview=page.locator('#address-video-preview');
@@ -54,6 +56,10 @@ async function getOwnerState(context, id) {
     await page.getByText('已发布，业主可扫本户原二维码观看。',{exact:true}).waitFor();
     assert.deepEqual(await getOwnerState(owners,first),{visible:true,media:206,cover:200});
     assert.deepEqual(await getOwnerState(owners,second),{visible:false,media:404,cover:404});
+    await qr.reload();
+    const player=qr.locator('#address-video video');
+    await player.evaluate(v=>{v.muted=true; return v.play()});
+    await qr.waitForFunction(()=>document.querySelector('#address-video video')?.currentTime>0.15);
     await openAddress(page,secondLabel);
     assert.equal(await page.locator('#address-video-preview').count(),0);
     await openAddress(page,firstLabel);
