@@ -19,8 +19,9 @@ if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !/^[a-f0-9]{32}$/.test(aid) || 
     await page.evaluate(async()=>{
       const editor=Alpine.$data(document.body);
       await editor.newLocalProject();
-      editor.templateType='玻扇施工';editor.projectName='模拟挂扇视频归档';
+      editor.projectName='模拟挂扇视频归档';
     });
+    await page.locator('select[x-model="templateType"]').selectOption('玻扇施工');
     const upload=page.locator('input[x-ref="fileInput"]');
     const png=new (require('pngjs').PNG)({width:16,height:16});png.data.fill(255);
     await upload.setInputFiles({name:'挂扇定位.png',mimeType:'image/png',buffer:require('pngjs').PNG.sync.write(png)});

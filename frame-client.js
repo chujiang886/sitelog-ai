@@ -267,16 +267,17 @@
         ['arrival', 'node'].forEach(zone => {
           const gallery = document.getElementById((zone === 'arrival' ? 'arrival-gallery' : 'images-container') + '-f' + idx);
           if (!gallery) return;
-          const zoneEl = gallery.querySelector('.sop-upload-zone');
           const input = gallery.querySelector('input[type="file"]');
           const accept = files => zone === 'arrival' ? self.processArrivalFiles(files, frame.id) : self.processFiles(files, frame.id);
-          if (zoneEl && input) {
-            zoneEl.addEventListener('click', () => input.click());
-            zoneEl.addEventListener('dragover', e => { e.preventDefault(); zoneEl.classList.add('sop-drag-over'); });
-            zoneEl.addEventListener('dragleave', () => zoneEl.classList.remove('sop-drag-over'));
-            zoneEl.addEventListener('drop', e => {
-              e.preventDefault(); zoneEl.classList.remove('sop-drag-over');
-              accept(Array.from(e.dataTransfer.files).filter(f => zone === 'node' || f.type.startsWith('image/')));
+          if (input) {
+            gallery.querySelectorAll('.sop-upload-zone').forEach(zoneEl => {
+              zoneEl.addEventListener('click', () => input.click());
+              zoneEl.addEventListener('dragover', e => { e.preventDefault(); zoneEl.classList.add('sop-drag-over'); });
+              zoneEl.addEventListener('dragleave', () => zoneEl.classList.remove('sop-drag-over'));
+              zoneEl.addEventListener('drop', e => {
+                e.preventDefault(); zoneEl.classList.remove('sop-drag-over');
+                accept(Array.from(e.dataTransfer.files).filter(f => zone === 'node' || f.type.startsWith('image/')));
+              });
             });
             input.addEventListener('change', e => { const files = Array.from(e.target.files); e.target.value = ''; accept(files); });
           }

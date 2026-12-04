@@ -262,10 +262,8 @@
               _analyzed: false   // 是否已被 AI 分析过（区分"AI真实结果"与"兜底默认值"）
             };
             this.images.push(img);added.push(img.id);
-          }
-          if (frameId) {
-            const frame = this.frames.find(f => f.id === frameId);
-            if (frame) frame.nodeIds.push(...added);
+            const frame = frameId && this.frames.find(f => f.id === frameId);
+            if (frame) frame.nodeIds.push(img.id);
           }
           if (added.length) this.showToast(`✅ 已上传 ${added.length} 张照片`);
           this.syncToReport();
