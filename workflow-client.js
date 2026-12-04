@@ -69,7 +69,7 @@
       let checkpoint=await sitelogEditor.transaction('readonly',store=>store.get(key))||{key,receipts:{}};same();
       if(!this.cloudProjectId){const created=await this.transferJSON('/projects',{title:this.projectName,request_key:this.uploadKey});same();this.cloudProjectId=created.id;this.cloudRevision=0;for(const p of this.allPhotos())delete p.mediaId;}
       checkpoint.pid=this.cloudProjectId;await sitelogEditor.transaction('readwrite',store=>store.put(checkpoint));await this.durableDraft();same();
-      const snapshot=this.snapshot();const photos=sitelogEditor.collections.flatMap(g=>snapshot[g]);this.uploadProgress={done:0,total:photos.length,reused:0};
+      const snapshot=this.snapshot();const photos=sitelogEditor.collections.flatMap(g=>snapshot[g]).filter(p=>p.dataUrl || !p.nodeVideoId);this.uploadProgress={done:0,total:photos.length,reused:0};
       for(const photo of photos){
         same();if(this.uploadPaused)throw Error('同步已暂停，点击继续同步即可恢复');
         if(!photo.mediaId){
@@ -91,7 +91,7 @@
   async hydrateSnapshot(snapshot){
     const cached=new Map(this.allPhotos().filter(p=>p.mediaId).map(p=>[p.mediaId,p.dataUrl]));
     await pool(sitelogEditor.collections.flatMap(g=>snapshot[g]),3,async photo=>{
-      if(photo.dataUrl)return;if(cached.has(photo.mediaId)){photo.dataUrl=cached.get(photo.mediaId);return}
+      if(photo.dataUrl || (photo.nodeVideoId && !photo.mediaId))return;if(cached.has(photo.mediaId)){photo.dataUrl=cached.get(photo.mediaId);return}
       const response=await this.sessionRequest('/media/'+photo.mediaId);if(!response.ok)throw Error('照片读取失败，当前工程仍保留');photo.dataUrl=await this.fileToDataUrl(await response.blob());
     });return snapshot;
   },
@@ -104,7 +104,7 @@
     }catch(error){this.showToast(error.message,'error',8000)}finally{this.cloudBusy=false}
   },
   async loadProjects(){const owner=this.accountUser?.id;const params=new URLSearchParams({q:this.projectQuery,page:this.projectPage,stage:this.archiveStage,person:this.archivePersonFilter,after:this.archiveAfter,before:this.archiveBefore,kind:this.archiveKind});const data=await this.accountJSON('/archives?'+params);if(this.accountUser?.id!==owner)return;this.projectItems=data.items;this.projectTotal=data.total},
-  async previewArchive(item){const owner=this.accountUser?.id;this.archiveGallery=[];this.archiveGalleryOpen=true;await this.projectAction(async()=>{if(item.kind==='legacy')throw Error('历史档案可通过原分享查看，复制后可使用云端缩略图');const data=await this.accountJSON('/projects/'+item.id);if(this.accountUser?.id!==owner)return;this.archiveGallery=sitelogEditor.collections.flatMap(g=>data.body[g]||[]).map(p=>({id:p.id,title:p.title,src:'/api/share/media/'+p.mediaId+'/thumbnail'}))})},
+  async previewArchive(item){const owner=this.accountUser?.id;this.archiveGallery=[];this.archiveGalleryOpen=true;await this.projectAction(async()=>{if(item.kind==='legacy')throw Error('历史档案可通过原分享查看，复制后可使用云端缩略图');const data=await this.accountJSON('/projects/'+item.id);if(this.accountUser?.id!==owner)return;this.archiveGallery=sitelogEditor.collections.flatMap(g=>data.body[g]||[]).filter(p=>p.mediaId).map(p=>({id:p.id,title:p.title,src:'/api/share/media/'+p.mediaId+'/thumbnail'}))})},
   async prepareConflict(){const remote=await this.accountJSON('/projects/'+this.cloudProjectId);this.changeItems=(await this.accountJSON('/projects/'+this.cloudProjectId+'/changes')).items;const local=cloudBody(this.snapshot());this.cloudConflict={pid:this.cloudProjectId,revision:remote.revision,remote:remote.body,local,rows:differences(local,remote.body)}},
   differenceText(value){if(value===undefined)return '（此项不存在）';if(typeof value==='string'){const holder=document.createElement('template');holder.innerHTML=sitelogEditor.sanitizeReport(value);return holder.content.textContent||value}return JSON.stringify(value,null,2)},
   async resolveConflict(){

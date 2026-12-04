@@ -173,8 +173,61 @@
 
         async handleDrop(event) {
           this.dragOver = false;
-          const files = Array.from(event.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+          const files = Array.from(event.dataTransfer.files);
           await this.processFiles(files);
+        },
+
+        nodeVideoBusy: false,
+        isNodeVideo(file) {
+          return file.type.startsWith('video/') || /\.(mp4|mov)$/i.test(file.name);
+        },
+        async attachNodeVideo(file, nodeId, frameId) {
+          if (!file || this.nodeVideoBusy || this.cloudBusy) throw Error('正在保存，请稍后再上传视频');
+          if (!this.isNodeVideo(file) || !file.size || file.size > 128 * 1024 * 1024)
+            throw Error('请选择 128 MiB 以内的 MP4 或 MOV 视频');
+          if (!this.accountUser || !this.projectName.trim()) throw Error('请先登录并填写项目名称，再上传节点视频');
+          const nodes = this.images, owner = this.accountUser.id;
+          const node = nodeId && nodes.find(item => item.id === nodeId);
+          if (nodeId && !node) throw Error('节点已移除');
+          if (node?.nodeVideoId && !confirm('替换这个节点现有的视频？')) return;
+          this.nodeVideoBusy = true;
+          try {
+            if (!this.cloudProjectId) await this.saveCloudProject();
+            const pid = this.cloudProjectId;
+            if (!pid || nodes !== this.images || this.accountUser?.id !== owner) throw Error('工程已切换，请重新选择视频');
+            this.showToast('正在上传并转码节点视频…','info');
+            const response = await this.sessionRequest('/projects/' + pid + '/node-video', {
+              method: 'POST', headers: {'Content-Type': file.type || 'application/octet-stream'}, body: file
+            });
+            const data = await response.json();
+            if (!response.ok || !/^[a-f0-9]{64}$/.test(data.videoId)) throw Error(data.error || '节点视频上传失败');
+            if (this.accountUser?.id !== owner || this.cloudProjectId !== pid || nodes !== this.images ||
+                (node && !nodes.includes(node)) || (frameId && !this.frames.some(f => f.id === frameId)))
+              throw Error('工程或节点已切换，视频未关联');
+            if (node) node.nodeVideoId = data.videoId;
+            else {
+              const id = crypto.randomUUID();
+              nodes.push({id, nodeVideoId: data.videoId, mediaId:'', filename:file.name, category:this.templateType,
+                section:'construction', title:'施工视频', desc:'', highlights:[], time:new Date().toLocaleString('zh-CN')});
+              if (frameId) this.frames.find(f => f.id === frameId).nodeIds.push(id);
+            }
+            this.markDraftDirty();
+            this.syncToReport();
+            await this.saveCloudProject();
+            this.showToast('节点视频已保存');
+          } finally { this.nodeVideoBusy = false; }
+        },
+        async dropOnNode(files, nodeId) {
+          try {
+            if (files.length !== 1 || !this.isNodeVideo(files[0])) throw Error('请一次选择一个视频关联到此节点');
+            await this.attachNodeVideo(files[0], nodeId);
+          } catch (error) { this.showToast(error.message, 'error', 8000); }
+        },
+        nodeVideoMarkup(node) {
+          if (!/^[a-f0-9]{64}$/.test(node.nodeVideoId) || !this.cloudProjectId) return '';
+          return '<span data-node-video-ref="' + this.escapeHtml(node.id) + '"></span>' +
+            '<video data-public-exclude controls playsinline preload="none" class="w-full rounded" src="/api/share/projects/' +
+            encodeURIComponent(this.cloudProjectId) + '/video/' + node.nodeVideoId + '"></video>';
         },
 
         // `frameId` 只在 1 对 1 阶段的按框上传时传入，用来把新照片登记到对应框。
@@ -183,6 +236,12 @@
           if (files.length === 0) return;
           const added = [];
           for (const file of files) {
+            if (this.isNodeVideo(file)) {
+              try { await this.attachNodeVideo(file, null, frameId); }
+              catch (error) { this.showToast(error.message, 'error', 8000); }
+              continue;
+            }
+            if (!file.type.startsWith('image/')) { this.showToast('请选择照片或视频', 'error'); continue; }
             if (file.size > 10 * 1024 * 1024) {
               this.showToast(`⚠️ ${file.name} 超过 10MB，已跳过`, 'error');
               continue;
@@ -203,12 +262,10 @@
               _analyzed: false   // 是否已被 AI 分析过（区分"AI真实结果"与"兜底默认值"）
             };
             this.images.push(img);added.push(img.id);
+            const frame = frameId && this.frames.find(f => f.id === frameId);
+            if (frame) frame.nodeIds.push(img.id);
           }
-          if (frameId) {
-            const frame = this.frames.find(f => f.id === frameId);
-            if (frame) frame.nodeIds.push(...added);
-          }
-          this.showToast(`✅ 已上传 ${files.length} 张照片`);
+          if (added.length) this.showToast(`✅ 已上传 ${added.length} 张照片`);
           this.syncToReport();
         },
 
@@ -318,9 +375,9 @@
             container.innerHTML = `
               <div class="sop-upload-zone" id="node-zone-empty">
                 <div class="sop-upload-icon">📤</div>
-                <p class="sop-upload-text">点击或拖拽上传施工节点照片</p>
+                <p class="sop-upload-text">点击或拖拽上传施工节点照片或视频</p>
                 <p class="sop-upload-hint">框架 / 玻扇 / 五金 / 密封 / 成品保护</p>
-                <input type="file" id="node-input-empty" accept="image/*" multiple class="hidden">
+                <input type="file" id="node-input-empty" accept="image/*,video/mp4,video/quicktime,.mp4,.mov" multiple class="hidden">
               </div>
             `;
             const zone = container.querySelector('#node-zone-empty');
@@ -331,7 +388,7 @@
               zone.addEventListener('dragleave', () => zone.classList.remove('sop-drag-over'));
               zone.addEventListener('drop', e => {
                 e.preventDefault(); zone.classList.remove('sop-drag-over');
-                const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+                const files = Array.from(e.dataTransfer.files);
                 this.processFiles(files);
               });
               input.addEventListener('change', e => this.handleFileSelect(e));
@@ -344,8 +401,8 @@
           // 在施工节点顶部提供与 arrival/finish 同源的「添加照片」入口
           let html =
             '<div class="sop-grid-top-row mb-4">' +
-            '<div class="sop-upload-zone sop-upload-small" id="node-zone-add">+ 添加照片</div>' +
-            '<input type="file" id="node-input-add" accept="image/*" multiple class="hidden">' +
+            '<div class="sop-upload-zone sop-upload-small" id="node-zone-add">+ 添加照片或视频</div>' +
+            '<input type="file" id="node-input-add" accept="image/*,video/mp4,video/quicktime,.mp4,.mov" multiple class="hidden">' +
             '</div>' +
             '<div class="node-cards-container">';
           this.images.forEach((img, idx) => {
@@ -363,7 +420,7 @@
                 <div class="node-stage-row" style="padding:0 18px 10px"><span class="node-card-stage-badge">📍 <span class="node-stage-text editable-block" contenteditable="true" aria-label="施工阶段">${this.escapeHtml(img.stage || '')}</span></span></div>
                 <div class="node-card-body">
                   <div class="node-card-image">
-                    <img src="${img.dataUrl}" alt="${this.escapeHtml(img.title)}" loading="lazy">
+                    ${img.dataUrl ? `<img src="${img.dataUrl}" alt="${this.escapeHtml(img.title)}" loading="lazy">` : ''}${this.nodeVideoMarkup(img)}
                   </div>
                   <div class="node-card-detail">
                     <p class="node-card-desc editable-block" contenteditable="true">${this.escapeHtml(img.desc) || '<span style="color:#bbb">[请填写工艺说明]</span>'}</p>
@@ -396,7 +453,7 @@
             nodeZone.addEventListener('drop', e => {
               e.preventDefault();
               nodeZone.classList.remove('sop-drag-over');
-              const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+              const files = Array.from(e.dataTransfer.files);
               this.processFiles(files);
             });
             nodeInput.addEventListener('change', e => this.handleFileSelect(e));
@@ -663,6 +720,7 @@
         },
 
         async doShare() {
+          if (this.nodeVideoBusy) { this.showToast('节点视频仍在保存，请稍后再发布','info'); return; }
           if (this.shareBusy || this.reviewBusy || this.cloudBusy) return;
           const totalPhotos = this.images.length + this.arrivalImages.length + this.finishImages.length + this.sopImages.length;
           if (totalPhotos === 0 && !confirm('当前还没有上传任何照片，确定要分享吗？')) return;

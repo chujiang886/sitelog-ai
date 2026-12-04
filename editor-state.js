@@ -49,7 +49,9 @@
     for (const name of collections) {
       if (!Array.isArray(snapshot[name]) || snapshot[name].length > 300) throw Error('工程包照片数量无效');
       for (const img of snapshot[name]) {
-        if (!img || typeof img.id !== 'string' || !/^[\w-]{1,100}$/.test(img.id) || typeof img.dataUrl !== 'string' || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(img.dataUrl)) throw Error('工程包包含不支持的照片');
+        const videoOnly = name === 'images' && /^[a-f0-9]{64}$/.test(img?.nodeVideoId) && !img.dataUrl && !img.mediaId;
+        if (img?.nodeVideoId && (name !== 'images' || !/^[a-f0-9]{64}$/.test(img.nodeVideoId))) throw Error('节点视频编号无效');
+        if (!img || typeof img.id !== 'string' || !/^[\w-]{1,100}$/.test(img.id) || (!videoOnly && (typeof img.dataUrl !== 'string' || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/.test(img.dataUrl)))) throw Error('工程包包含不支持的照片');
         for (const field of ['title','desc','category','stage','time']) if (img[field] != null && typeof img[field] !== 'string') throw Error('工程包文字格式无效');
         if (img.highlights && (!Array.isArray(img.highlights) || img.highlights.some(x => typeof x !== 'string'))) throw Error('工程包要点格式无效');
       }
@@ -217,12 +219,12 @@
       const clone = document.getElementById('report-content').cloneNode(true);
       // 交互控件不能进档案：删除框的 ×、各上传区的 file input、移到其他框的下拉，
       // 以及「+ 增加一个框」整行（它是按钮 + 说明文字的组合）。业主看到的报告里不该有这些。
-      clone.querySelectorAll('button,input,select,details.debug-panel,.frame-add-row,.sop-upload-zone,.sop-grid-top-row,.frame-move-row').forEach(node => node.remove());
+      clone.querySelectorAll('[data-public-exclude],button,input,select,details.debug-panel,.frame-add-row,.sop-upload-zone,.sop-grid-top-row,.frame-move-row').forEach(node => node.remove());
       for (const img of clone.querySelectorAll('img')) {
         const photo = this.allPhotos().find(p => p.dataUrl === img.getAttribute('src'));
         if (photo) { img.removeAttribute('src'); img.dataset.photoRef = photo.id; }
       }
-      const result = { format: 'sitelog-project', schema: 1, savedAt: new Date().toISOString(), meta: {}, report: clone.innerHTML };
+      const result = { format: 'sitelog-project', schema: 1, nodeVideoSchema: 1, savedAt: new Date().toISOString(), meta: {}, report: clone.innerHTML };
       result.css = reportCssText();
       for (const key of metadata) result.meta[key] = this[key];
       for (const key of collections) result[key] = this[key].map(photo => {
@@ -267,8 +269,8 @@
         for (const node of document.querySelectorAll('#report-content img[data-photo-ref]')) {
           const photo = this.allPhotos().find(p => p.id === node.dataset.photoRef);if (photo) node.src = photo.dataUrl;
         }
-        this.syncToReport();
         if (this.restoreProjectExtras) this.restoreProjectExtras(snapshot.project);
+        this.syncToReport();
         this.acceptanceVideoId = this.cloudProjectId && /^[a-f0-9]{64}$/.test(snapshot.acceptanceVideoId) ? snapshot.acceptanceVideoId : '';
         if (this.restoreField) this.restoreField(snapshot.field);
         if (this.syncFieldReport) this.syncFieldReport();
@@ -287,6 +289,7 @@
         const owner = this.draftOwner, key = this.draftKey(), snapshot = this.snapshot();
         this.draftDirty = false;
         for (const group of collections) for (const img of snapshot[group]) {
+          if (img.nodeVideoId && !img.dataUrl) continue;
           img.blob = photoBlob(img.dataUrl);delete img.dataUrl;
         }
         const db = await database();
@@ -318,17 +321,31 @@
     },
     async exportProjectPackage() {
       const snapshot = this.snapshot();
+      const hasNodeVideos = snapshot.images.some(node => node.nodeVideoId);
+      if (hasNodeVideos) {
+        if (!confirm('便携工程包只包含照片和正文。节点视频保存在原云端工程，纯视频节点不会随包导出。继续导出？')) return;
+        const omitted = new Set(snapshot.images.filter(node => !node.dataUrl && node.nodeVideoId).map(node => node.id));
+        snapshot.images = snapshot.images.filter(node => !omitted.has(node.id));
+        snapshot.images.forEach(node => { delete node.nodeVideoId; });
+        snapshot.frames.forEach(frame => { frame.nodeIds = frame.nodeIds.filter(id => !omitted.has(id)); });
+        const fragment = document.createElement('template');
+        fragment.innerHTML = snapshot.report;
+        fragment.content.querySelectorAll('[data-img-id]').forEach(card => { if (omitted.has(card.dataset.imgId)) card.remove(); });
+        fragment.content.querySelectorAll('[data-node-video-ref]').forEach(marker => marker.remove());
+        snapshot.report = fragment.innerHTML;
+      }
       delete snapshot.acceptanceVideoId; // 视频归属于原云工程，便携工程包只携带照片与正文。
       const blob = new Blob([JSON.stringify(snapshot)], { type: 'application/json' });
       const anchor = document.createElement('a');anchor.href = URL.createObjectURL(blob);
       anchor.download = (this.projectName || '未命名工程').replace(/[\\/:*?"<>|]/g,'_') + '.sitelog.json';anchor.click();
-      setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);this.showToast(this.acceptanceVideoId ? '工程包已导出；验收视频请从原云端工程查看' : '工程包已导出，可在其他设备导入继续整理');
+      setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);this.showToast(this.acceptanceVideoId || hasNodeVideos ? '工程包已导出；视频请从原云端工程查看' : '工程包已导出，可在其他设备导入继续整理');
     },
     async importProjectPackage(event) {
       const file = event.target.files[0];event.target.value = '';if (!file) return;
       try {
         if (file.size > 150 * 1024 * 1024) throw Error('工程包超过 150MB，请分项目整理');
         const snapshot = validateSnapshot(JSON.parse(await file.text()));
+        if (snapshot.images.some(node => node.nodeVideoId)) throw Error('节点视频只能从原云工程打开');
         delete snapshot.project;for(const group of collections)for(const photo of snapshot[group])delete photo.mediaId;
         if (this.hasWork() && !confirm('导入将替换当前页面内容。已保存草稿或导出当前工程包后再继续，是否导入？')) return;
         if(this.draftDirty&&!await this.saveLocalDraft())throw Error('当前草稿尚未保存，请先导出工程包');
