@@ -191,8 +191,9 @@ const SPLITS = [
     //      **已计费**的事实。
     //   3. reAnalyze：toast 的归因改从 analyzeImage 的原始返回取（回退到 aiSource）。
     // sha 与行数均按本文件 blockOf() 的取法在本机独立重算，未照抄任何给定值。
-    sha: '39f27142d450d873aa7ec447b3799fbded73ce95659f5397c787c44c6fa3275f',
-    lines: 588,
+    // 节点视频不进入照片识别或照片占位说明。
+    sha: '3f6719e1c0aad106861088a36f8efcc684e7e15847ea7e941fc23be53ac1d64f',
+    lines: 589,
     spread: 'aiVisionFeatures',
     forbiddenInAppMain: /^\s{8}(async\s+)?(aiOrganizeAll|applyCandidateAndAdopt|reAnalyze|captureDomEdits|ensureTitles|analyzeImage|applyAnalysisResult|buildAnalysisPrompt|dedupeDesc|dupWarnHtml|callVisionAPI|extractJSONRobust|_findMatchingBrace|_normalizeParsed|_extractFieldsByRegex|_extractSentenceFromRaw|testConnection)\s*\(/m,
     methods: [
@@ -407,16 +408,16 @@ const CACHE_BASELINE = {
     start: 'window.addressFeatures = {',
   },
   'workflow-client.js': {
-    sha: 'd3cf5ec242edd3a3b201d4344f37c235bedc36e72f95ada4ccacc0973cbb805c',
-    v: '20261202a',
+    sha: 'cf81672a56303c3e092e044e7b519bab8dfd8884c5b4c04064675b6bfcaf0545',
+    v: '20261204a',
     start: '(() => {',
   },
   // 2026-11-08：AI 识别双服务商容灾（契约 v2）+ review 修复。
   // ai-vision-client.js：归因按张数累计、analyzeImage 返回原始结果、reAnalyze 归因取源头。
   // auth-client.js：管理员备用服务商配置块（加载/保存/清除/模型列表）。
   'ai-vision-client.js': {
-    sha: '39f27142d450d873aa7ec447b3799fbded73ce95659f5397c787c44c6fa3275f',
-    v: '20261108a',
+    sha: '3f6719e1c0aad106861088a36f8efcc684e7e15847ea7e941fc23be53ac1d64f',
+    v: '20261204a',
     start: 'window.aiVisionFeatures = {',
   },
   'auth-client.js': {
@@ -427,8 +428,8 @@ const CACHE_BASELINE = {
   // 2026-11-10：sanitizeReport 增加「剥掉旧归档合规说明卡片」，
   // 覆盖从旧草稿 / 云端工程 / 工程包恢复后继续导出的场景。
   'editor-state.js': {
-    sha: '34d8ec84ce98c27ed0a7312454f7642b3097062e37ebe90e4431479bf2609bc5',
-    v: '20261202a',
+    sha: 'f4ca0449fc3014a028628a3fbc5ffe3fff61c90eb41eb5cb8cb8ebe57452d22d',
+    v: '20261204a',
     start: '  function localDate() {',
   },
 };

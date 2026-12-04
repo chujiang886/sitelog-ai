@@ -34,7 +34,7 @@ window.aiVisionFeatures = {
           // 只分析还没有被 AI 分析过的照片（用 _analyzed 标记，而非检查 title）
           // 因为 ensureTitles 会在渲染时自动补 title 兜底值，不能用它判断是否已分析
           const todo = [
-            ...this.images.filter(img => !img._analyzed && !Object.keys(img._manual || {}).length),
+            ...this.images.filter(img => !(img.nodeVideoId && !img.dataUrl) && !img._analyzed && !Object.keys(img._manual || {}).length),
             ...this.arrivalImages.filter(img => !img._analyzed && !Object.keys(img._manual || {}).length),
             ...this.finishImages.filter(img => !img._analyzed && !Object.keys(img._manual || {}).length)
           ];
@@ -263,6 +263,7 @@ window.aiVisionFeatures = {
           };
           let fixed = 0;
           this.images.forEach(img => {
+            if (img.nodeVideoId && !img.dataUrl) return;
             if (!img.title || !img.title.trim()) {
               const k = resolve(img.category || '');
               img.title = '施工节点（待核实）';

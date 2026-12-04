@@ -205,7 +205,7 @@
           '\n                <h3 class="text-base font-bold text-[#1F3D2A] mb-2 editable-block" style="padding:0 18px;">' + this.escapeHtml(photo.title || (isArrival ? '进场照片' : '未命名节点')) + '</h3>' +
           '\n                <div class="node-stage-row" style="padding:0 18px 10px"><span class="node-card-stage-badge">📍 <span class="node-stage-text editable-block" contenteditable="true" aria-label="施工阶段">' + this.escapeHtml(photo.stage || '') + '</span></span></div>' +
           '\n                <div class="node-card-body">' +
-          '\n                  <div class="node-card-image"><img src="' + photo.dataUrl + '" alt="' + this.escapeHtml(photo.title || '') + '" loading="lazy"></div>' +
+          '\n                  <div class="node-card-image">' + (photo.dataUrl ? '<img src="' + photo.dataUrl + '" alt="' + this.escapeHtml(photo.title || '') + '" loading="lazy">' : '') + (!isArrival && photo.nodeVideoId ? this.nodeVideoMarkup(photo) : '') + '</div>' +
           '\n                  <div class="node-card-detail">' +
           '\n                    <p class="node-card-desc editable-block" contenteditable="true">' + (this.escapeHtml(photo.desc || '') || '<span style="color:#bbb">[请填写说明]</span>') + '</p>' +
           '\n                    ' + this.dupWarnHtml(photo) +
@@ -216,10 +216,10 @@
       }).join('');
       const empty = isArrival
         ? ['📤', '点击或拖拽上传进场照片', '人员到位 · 材料到场 · 安全交底']
-        : ['📤', '点击或拖拽上传施工节点照片', '校正过程 · 调平调直 · 五金位'];
+        : ['📤', '点击或拖拽上传施工节点照片或视频', '校正过程 · 调平调直 · 五金位'];
       return '<div class="pdf-sop-gallery-title">📸 ' + (isArrival ? '进场留证' : '单扇校正节点') + '</div>' +
-        '<div class="sop-grid-top-row"><div class="sop-upload-zone sop-upload-small">+ 添加照片</div>' +
-        '<input type="file" accept="image/*" multiple class="hidden"></div>' +
+        '<div class="sop-grid-top-row"><div class="sop-upload-zone sop-upload-small">+ 添加照片' + (isArrival ? '' : '或视频') + '</div>' +
+        '<input type="file" accept="image/*' + (isArrival ? '' : ',video/mp4,video/quicktime,.mp4,.mov') + '" multiple class="hidden"></div>' +
         (cards ? '<div class="node-cards-container">' + cards + '</div>'
           : '<div class="sop-upload-zone frame-zone-empty"><div class="sop-upload-icon">' + empty[0] + '</div>' +
             '<p class="sop-upload-text">' + empty[1] + '</p><p class="sop-upload-hint">' + empty[2] + '</p></div>');
@@ -276,7 +276,7 @@
             zoneEl.addEventListener('dragleave', () => zoneEl.classList.remove('sop-drag-over'));
             zoneEl.addEventListener('drop', e => {
               e.preventDefault(); zoneEl.classList.remove('sop-drag-over');
-              accept(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')));
+              accept(Array.from(e.dataTransfer.files).filter(f => zone === 'node' || f.type.startsWith('image/')));
             });
             input.addEventListener('change', e => { const files = Array.from(e.target.files); e.target.value = ''; accept(files); });
           }
