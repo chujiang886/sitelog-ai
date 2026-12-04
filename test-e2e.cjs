@@ -71,7 +71,7 @@ async function capture(page, name) { await page.screenshot({ path: path.join(out
   const image = new PNG({ width: 128, height: 128 });
   image.data.fill(220);
   for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
-  await worker.locator('input[type=file][accept="image/*"]').first().setInputFiles({ name: '施工照片.png', mimeType: 'image/png', buffer: PNG.sync.write(image) });
+  await worker.locator('input[x-ref="fileInput"]').setInputFiles({ name: '施工照片.png', mimeType: 'image/png', buffer: PNG.sync.write(image) });
   await worker.locator('#report-content img').first().waitFor({ state: 'visible' });
   if (process.env.TEST_REAL_AI === '1') {
     await worker.locator('#report-content [contenteditable=true]').first().fill('审核备注保留验证');
