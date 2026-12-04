@@ -10,7 +10,7 @@ async function login(page,password){await page.locator('#login-user').fill('admi
  await page.locator('#password-current').fill('Test-admin-initial-12345');await page.locator('#password-next').fill('Test-admin-ready-12345');await page.locator('#password-confirm').fill('Test-admin-ready-12345');await page.getByRole('button',{name:'保存新密码',exact:true}).click();await page.locator('#login-user').waitFor({state:'visible'});await login(page,'Test-admin-ready-12345');await ready(page);
  const image=new PNG({width:128,height:128});image.data.fill(200);for(let i=3;i<image.data.length;i+=4)image.data[i]=255;
  const file={name:'验收照片.png',mimeType:'image/png',buffer:PNG.sync.write(image)};
- await page.locator('input[type=file][accept="image/*"]').first().setInputFiles(file);await page.locator('#images-container .node-block').waitFor();
+ await page.locator('input[x-ref="fileInput"]').setInputFiles(file);await page.locator('#images-container .node-block').waitFor();
  await page.getByPlaceholder('节点标题...').fill('侧栏标题确实保存');await page.waitForFunction(()=>document.querySelector('#images-container h3')?.innerText==='侧栏标题确实保存');
  await page.locator('#images-container .node-card-desc').fill('人工审核的说明必须保留。');
  await page.getByRole('button',{name:'重分析',exact:true}).click();await page.getByRole('dialog',{name:'比较 AI 新建议'}).waitFor();

@@ -21,7 +21,7 @@ const {chromium}=require('playwright'),{PNG}=require('pngjs'),assert=require('no
   }
   await page.locator('#login-user').waitFor({state:'hidden'});
   const img=new PNG({width:128,height:128});img.data.fill(255);
-  await page.locator('input[type=file]').first().setInputFiles({name:'保留照片.png',mimeType:'image/png',buffer:PNG.sync.write(img)});
+  await page.locator('input[x-ref="fileInput"]').setInputFiles({name:'保留照片.png',mimeType:'image/png',buffer:PNG.sync.write(img)});
   await page.locator('#report-content img').first().waitFor();await page.locator('#report-content [contenteditable=true]').first().fill('旧页面审核文字不得丢失');
   await page.evaluate(()=>{Alpine.$data(document.body).aiConfigured=false});
   const before=await page.locator('#report-content').innerHTML();old=false;
