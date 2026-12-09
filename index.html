@@ -128,7 +128,7 @@
         >
           <div class="text-4xl mb-2">📤</div>
           <p class="text-sm text-slate-700 font-medium">点击或拖拽上传照片或施工视频</p>
-          <p class="text-xs text-slate-400 mt-1">照片 ≤ 10 MB · MP4 / MOV 视频 ≤ 128 MiB，60 秒内</p>
+          <p class="text-xs text-slate-400 mt-1">照片 ≤ 10 MB · MP4 / MOV 视频 ≤ 128 MiB，最长 30 分钟</p>
           <input type="file" x-ref="fileInput" @change="handleFileSelect($event)" accept="image/*,video/mp4,video/quicktime,.mp4,.mov" multiple class="hidden">
         </div>
 
@@ -681,7 +681,7 @@
                 <legend class="font-semibold">本户验收视频</legend>
                 <label for="address-video-file" class="block text-sm" x-text="addressVideo.draft ? '替换草稿视频' : '上传验收视频'"></label>
                 <input id="address-video-file" type="file" accept="video/*,.mov,.mp4" @change="const file=$event.target.files[0]; $event.target.value=''; if(file) uploadAddressVideo(file)">
-                <p class="text-xs text-slate-500">MP4 / MOV，最长 60 秒、最大 128 MiB。发布后，业主用本户原二维码即可观看。</p>
+                <p class="text-xs text-slate-500">MP4 / MOV，最长 30 分钟、最大 128 MiB。发布后，业主用本户原二维码即可观看。</p>
                 <template x-if="addressVideo.draft">
                   <video id="address-video-preview" aria-label="本户验收视频草稿" controls playsinline preload="none" class="w-full rounded"
                     :src="'/api/share/addresses/'+addressDetail.id+'/video/'+addressVideo.draft"></video>
