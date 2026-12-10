@@ -178,44 +178,109 @@
         },
 
         nodeVideoBusy: false,
+        pendingNodeVideo: null,
+        nodeVideoStatus: '',
         isNodeVideo(file) {
           return file.type.startsWith('video/') || /\.(mp4|mov)$/i.test(file.name);
         },
         async attachNodeVideo(file, nodeId, frameId) {
-          if (!file || this.nodeVideoBusy || this.cloudBusy) throw Error('正在保存，请稍后再上传视频');
+          if (!file) return;
+          if (this.nodeVideoBusy) throw Error(this.nodeVideoStatus || '上一段视频正在处理，请勿重复上传');
+          if (this.cloudBusy) throw Error('正在保存工程，请保存完成后再上传视频');
           if (!this.isNodeVideo(file) || !file.size || file.size > 128 * 1024 * 1024)
             throw Error('请选择 128 MiB 以内的 MP4 或 MOV 视频');
           if (!this.accountUser || !this.projectName.trim()) throw Error('请先登录并填写项目名称，再上传节点视频');
-          const nodes = this.images, owner = this.accountUser.id;
+          const owner = this.accountUser.id, nodes = this.images, template = this.templateType;
           const node = nodeId && nodes.find(item => item.id === nodeId);
           if (nodeId && !node) throw Error('节点已移除');
-          if (node?.nodeVideoId && !confirm('替换这个节点现有的视频？')) return;
+          if (!this.pendingNodeVideo && node?.nodeVideoId && !confirm('替换这个节点现有的视频？')) return;
           this.nodeVideoBusy = true;
+          this.nodeVideoStatus = '正在准备视频上传…';
           try {
             if (!this.cloudProjectId) await this.saveCloudProject();
             const pid = this.cloudProjectId;
-            if (!pid || nodes !== this.images || this.accountUser?.id !== owner) throw Error('工程已切换，请重新选择视频');
-            this.showToast('正在上传并转码节点视频…','info');
-            const response = await this.sessionRequest('/projects/' + pid + '/node-video', {
+            const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+            const source = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+            if (!pid || this.cloudProjectId !== pid || nodes !== this.images || this.accountUser?.id !== owner || this.templateType !== template)
+              throw Error('工程已切换，请重新选择视频');
+            const previous = this.pendingNodeVideo;
+            if (previous && previous.source !== source)
+              throw Error('还有一段视频待恢复，请先恢复或取消，再上传其他视频');
+            const pending = previous || {
+              pid, source, template, filename: file.name,
+              id: nodeId || crypto.randomUUID(), replace: Boolean(nodeId), frameId: frameId || '',
+            };
+            this.pendingNodeVideo = pending;
+            await this.durableDraft();
+            await this.finishNodeVideoUpload(pending, file, owner, nodes);
+          } finally {
+            this.nodeVideoBusy = false;
+            this.nodeVideoStatus = '';
+          }
+        },
+        async finishNodeVideoUpload(pending, file, owner, nodes, quiet = false) {
+          const { pid, id, replace, frameId, template, source, filename } = pending;
+          const sameTarget = () => {
+            if (this.accountUser?.id !== owner || this.cloudProjectId !== pid ||
+                this.images !== nodes || this.templateType !== template ||
+                (replace && !nodes.some(node => node.id === id)) ||
+                (frameId && !this.frames.some(frame => frame.id === frameId)))
+              throw Error('工程或原节点已切换，请回到原位置恢复视频');
+          };
+          sameTarget();
+          const path = '/projects/' + pid + '/node-video';
+          this.nodeVideoStatus = '正在检查视频是否已上传…';
+          let receipt = await this.accountJSON(path + '/receipt?sha256=' + source);
+          sameTarget();
+          if (!receipt.found) {
+            if (!file && quiet) return;
+            if (!file) throw Error('服务器尚未确认此视频。请稍后再查，或选择同一原文件重试');
+            this.nodeVideoStatus = '正在上传并转码视频，长片可能需要数分钟，请保持此页面打开';
+            const response = await this.sessionRequest(path, {
               method: 'POST', headers: {'Content-Type': file.type || 'application/octet-stream'}, body: file
             });
-            const data = await response.json();
-            if (!response.ok || !/^[a-f0-9]{64}$/.test(data.videoId)) throw Error(data.error || '节点视频上传失败');
-            if (this.accountUser?.id !== owner || this.cloudProjectId !== pid || nodes !== this.images ||
-                (node && !nodes.includes(node)) || (frameId && !this.frames.some(f => f.id === frameId)))
-              throw Error('工程或节点已切换，视频未关联');
-            if (node) node.nodeVideoId = data.videoId;
-            else {
-              const id = crypto.randomUUID();
-              nodes.push({id, nodeVideoId: data.videoId, mediaId:'', filename:file.name, category:this.templateType,
-                section:'construction', title:'施工视频', desc:'', highlights:[], time:new Date().toLocaleString('zh-CN')});
-              if (frameId) this.frames.find(f => f.id === frameId).nodeIds.push(id);
-            }
-            this.markDraftDirty();
-            this.syncToReport();
-            await this.saveCloudProject();
-            this.showToast('节点视频已保存');
-          } finally { this.nodeVideoBusy = false; }
+            receipt = await response.json();
+            if (!response.ok) throw Error(receipt.error || '节点视频上传失败，可恢复或重试');
+          }
+          if (!/^[a-f0-9]{64}$/.test(receipt.videoId)) throw Error('未收到有效视频回执，请恢复上传');
+          sameTarget();
+          this.nodeVideoStatus = '视频已转换，正在保存到工程…';
+          const node = nodes.find(item => item.id === id);
+          if (node) node.nodeVideoId = receipt.videoId;
+          else {
+            nodes.push({id, nodeVideoId: receipt.videoId, mediaId:'', filename, category:template,
+              section:'construction', title:'施工视频', desc:'', highlights:[], time:new Date().toLocaleString('zh-CN')});
+            if (frameId) this.frames.find(frame => frame.id === frameId).nodeIds.push(id);
+          }
+          this.syncToReport();
+          await this.saveCloudProject();
+          sameTarget();
+          this.pendingNodeVideo = null;
+          await this.durableDraft();
+          this.showToast('节点视频已保存');
+        },
+        async recoverNodeVideoUpload(quiet = false) {
+          const pending = this.pendingNodeVideo;
+          if (!pending || this.nodeVideoBusy || this.cloudBusy) return;
+          this.nodeVideoBusy = true;
+          try {
+            await this.finishNodeVideoUpload(pending, null, this.accountUser?.id, this.images, quiet);
+          } catch (error) {
+            this.showToast(error.message, 'error', 8000);
+          } finally {
+            this.nodeVideoBusy = false;
+            this.nodeVideoStatus = '';
+          }
+        },
+        async cancelNodeVideoRecovery() {
+          if (!this.pendingNodeVideo || this.nodeVideoBusy || this.cloudBusy) return;
+          const pending = this.pendingNodeVideo;
+          this.pendingNodeVideo = null;
+          try { await this.durableDraft(); }
+          catch (error) {
+            this.pendingNodeVideo = pending;
+            this.showToast(error.message, 'error', 8000);
+          }
         },
         async dropOnNode(files, nodeId) {
           try {
