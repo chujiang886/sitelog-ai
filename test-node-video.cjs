@@ -33,8 +33,34 @@ if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !/^[a-f0-9]{32}$/.test(aid) || 
     },fs.readFileSync(clip).toString('base64'));
     await page.waitForFunction(()=>{const a=Alpine.$data(document.body);return a.images[0]?.nodeVideoId&&!a.nodeVideoBusy&&!a.cloudBusy});
     const pid=await page.evaluate(()=>Alpine.$data(document.body).cloudProjectId);
-    await upload.setInputFiles(clip);
-    await page.waitForFunction(()=>{const a=Alpine.$data(document.body);return a.images.length===2&&a.images[1].nodeVideoId&&!a.nodeVideoBusy&&!a.cloudBusy});
+    // 服务端保存成功，但响应在创建纯视频节点之前丢失。
+    let uploadCompleted;
+    const stored = new Promise(resolve => { uploadCompleted = resolve; });
+    const route = '**/projects/*/node-video';
+    await page.route(route, async request => {
+      const response = await request.fetch();
+      assert.equal(response.status(), 200);
+      uploadCompleted(await response.json());
+      await request.abort('connectionreset');
+    });
+    await upload.setInputFiles({
+      name:'new-node.mp4', mimeType:'video/mp4',
+      buffer:Buffer.concat([fs.readFileSync(clip),Buffer.from([0,0,0,12,102,114,101,101,0,0,0,1])]),
+    });
+    const receipt = await Promise.race([
+      stored,
+      new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error('服务器未收到独立测试视频')),15000);timer.unref();})
+    ]);
+    await page.waitForFunction(()=>!Alpine.$data(document.body).nodeVideoBusy);
+    assert.equal(await page.locator('#report-content [data-img-id]').count(),1);
+    await page.unroute(route);
+    await page.reload();
+    await page.waitForFunction(()=>Alpine.$data(document.body).draftRestored);
+    await page.waitForFunction(key=>{
+      const editor=Alpine.$data(document.body);
+      return !editor.nodeVideoBusy && !editor.pendingNodeVideo &&
+        editor.images.length===2 && editor.images[1].nodeVideoId===key;
+    },receipt.videoId);
     const pureId=await page.locator('#report-content [data-img-id]').nth(1).getAttribute('data-img-id');
     await page.reload();await page.waitForFunction(()=>Alpine.$data(document.body).draftRestored);
     await page.evaluate(pid=>Alpine.$data(document.body).openCloudProject(pid),pid);
@@ -58,6 +84,6 @@ if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base) || !/^[a-f0-9]{32}$/.test(aid) || 
     assert.equal(await nodeCards.nth(1).locator('img').count(),1);
     await player.evaluate(async v=>{v.muted=true;await v.play()});
     await player.evaluate(v=>new Promise((resolve,reject)=>{if(v.currentTime>0)return resolve();v.addEventListener('timeupdate',resolve,{once:true});setTimeout(()=>reject(Error('业主视频没有开始播放')),5000)}));
-    console.log('通过：报告节点接收拖入视频、纯视频节点、云端重开、排序、模拟地址原二维码定位与播放。');
+    console.log('通过：报告节点接收拖入视频、回执丢失后从本机草稿恢复纯视频格位、云端重开、排序、模拟地址原二维码定位与播放。');
   } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

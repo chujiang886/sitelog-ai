@@ -152,7 +152,7 @@
       });
       // frames 不是照片集合，但改动同样要落草稿（增删框、改窗号、把照片移到别的框）。
       for (const key of [...collections, ...metadata, 'frames']) this.$watch(key, () => this.markDraftDirty());
-      window.addEventListener('beforeunload', event => { if (this.draftDirty || this.draftWriting) { event.preventDefault(); event.returnValue = ''; } });
+      window.addEventListener('beforeunload', event => { if (this.draftDirty || this.draftWriting || this.nodeVideoBusy) { event.preventDefault(); event.returnValue = ''; } });
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && this.draftDirty) this.saveLocalDraft(); });
       await this.activateDraftAccount();
     },
@@ -212,6 +212,7 @@
           this.draftStatus = '已恢复本机草稿';
         } else { this.draftStatus = '本机自动保存已就绪'; if (this.allPhotos().length || this.projectName) this.markDraftDirty(); }
       } catch (error) { this.draftStatus = '本机草稿不可用，请导出工程包留底';this.showToast(this.draftStatus, 'error'); } finally {this.draftHydrating=false;}
+      if (this.draftRestored && this.pendingNodeVideo) await this.recoverNodeVideoUpload(true);
     },
     snapshot() {
       this.syncCoverMeta();
